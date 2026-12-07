@@ -13,10 +13,17 @@ import { RectAreaLightHelper } from 'three/addons/helpers/RectAreaLightHelper.js
 function Three() {
 
     const sceneRef = useRef();
+    const hintRef = useRef();
     
     useEffect(()=>{
     
         const isOnPhone = window.innerWidth <= 700 ? true : false;
+        // Narrow screens see less from side to side, so the camera stands further back
+        // and starts a little to the right, to keep the title and the text in view.
+        const startX = isOnPhone ? -7 : 0;
+        // On phones the camera walks a little further, so the last text block can be centered.
+        const endX = isOnPhone ? 62 : 60;
+        const cameraZ = isOnPhone ? 11 : 7;
 
         let offsetX = 0;
         // let isOrbit = true
@@ -28,10 +35,12 @@ function Three() {
         const renderer = new three.WebGLRenderer({ antialias: true });
         renderer.setSize( window.innerWidth, window.innerHeight);
         renderer.setAnimationLoop( animate );
-        sceneRef.current.appendChild(renderer.domElement);
-        camera.position.z = 7;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        const container = sceneRef.current;
+        container.appendChild(renderer.domElement);
+        camera.position.z = cameraZ;
         camera.position.y = 10;
-        camera.position.x = isOnPhone ? -7 : 0;
+        camera.position.x = startX;
         // camera.rotation.x = 0.05;
         camera.rotation.x = 0
         // scene.background = new three.Color(0x87CEEB); // Light blue
@@ -309,28 +318,25 @@ function Three() {
             
 
         }
-        console.log(camera.position.x);
-        
-
         let positionConstant = 0.2
         let cameraMinYRotationX = isOnPhone ? 3 : 2
-        // On Mouse wheel 
-        const handleWheel = (event) => {
-            if (event.deltaY > 0 && camera.position.y > cameraMinYRotationX) {
+
+        // One step forward (direction > 0) or back (direction < 0). The camera first comes
+        // down from the title, then walks along the wall past the three statues.
+        const move = (direction) => {
+            if (direction > 0 && camera.position.y > cameraMinYRotationX) {
                 camera.position.y -= positionConstant; 
                 {camera.rotation.x >= -0.4 ? camera.rotation.x -= 0.01 : null}
 
-            } else if (event.deltaY < 0 && camera.position.x  < 0.1 && camera.rotation.x <= 0.03) {
+            } else if (direction < 0 && camera.position.x  < startX + 0.1 && camera.rotation.x <= 0.03) {
                 camera.position.y += positionConstant; 
                 camera.rotation.x += 0.01
-                // {camera.rotation.x <= -0.4 ? camera.rotation.x += 0.01 : null}                
             }
-            else if (event.deltaY < 0 && camera.position.x > 0) {
+            else if (direction < 0 && camera.position.x > startX) {
                 camera.position.x -= positionConstant; 
 
-            } else if (event.deltaY > 0 && camera.position.x < 60) {
+            } else if (direction > 0 && camera.position.x < endX) {
                 camera.position.x += positionConstant;
-                console.log(camera.position.x, camera.position.y);
             }
 
 
@@ -350,37 +356,68 @@ function Three() {
                 scene.remove(staticPointLightMartin)
                 scene.add(staticPointLightSa)
             }
+
+            // Hide the "scroll / swipe" hint after the first move.
+            if (hintRef.current) hintRef.current.classList.add('is-hidden')
+        };
+
+        // Mouse wheel and trackpad: one step per event.
+        const handleWheel = (event) => {
+            if (event.deltaY !== 0) move(Math.sign(event.deltaY))
         };
         window.addEventListener('wheel', handleWheel);
-        let startY = 0;
+
+        // Touch: swiping up or left walks forward, down or right walks back.
+        // Every few pixels of finger movement is one step.
+        const PIXELS_PER_STEP = 4;
+        let lastX = 0;
+        let lastY = 0;
+        let pending = 0;
 
         function handleTouchStart(event) {
-        startY = event.touches[0].clientY;
+            lastX = event.touches[0].clientX;
+            lastY = event.touches[0].clientY;
+            pending = 0;
         }
 
         function handleTouchMove(event) {
-        const currentY = event.touches[0].clientY;
-        const deltaY = startY - currentY;
-
-        if (deltaY > 0) {
-            console.log('Swiped up');
-            // Handle swipe up
-        } else if (deltaY < 0) {
-            console.log('Swiped down');
-            // Handle swipe down
+            const x = event.touches[0].clientX;
+            const y = event.touches[0].clientY;
+            pending += (lastY - y) + (lastX - x);
+            lastX = x;
+            lastY = y;
+            while (Math.abs(pending) >= PIXELS_PER_STEP) {
+                const direction = Math.sign(pending);
+                move(direction);
+                pending -= direction * PIXELS_PER_STEP;
+            }
         }
 
-        startY = currentY; // Update startY for smoother interactions
-        }
+        window.addEventListener('touchstart', handleTouchStart, { passive: true });
+        window.addEventListener('touchmove', handleTouchMove, { passive: true });
 
-        // Add event listeners
-        window.addEventListener('touchstart', handleTouchStart);
-        window.addEventListener('touchmove', handleTouchMove);
-        
+        // Keep the picture sharp and undistorted when the window resizes or the phone rotates.
+        const handleResize = () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        };
+        window.addEventListener('resize', handleResize);
+
         function animate() {
             renderer.render( scene, camera );
         }
-    })    
+
+        return () => {
+            window.removeEventListener('wheel', handleWheel);
+            window.removeEventListener('touchstart', handleTouchStart);
+            window.removeEventListener('touchmove', handleTouchMove);
+            window.removeEventListener('resize', handleResize);
+            renderer.setAnimationLoop(null);
+            renderer.dispose();
+            container.removeChild(renderer.domElement);
+        };
+    }, [])    
 
 
 
@@ -388,6 +425,10 @@ function Three() {
     <>
         <div className="scene-wrapper">
             <div ref={sceneRef} className="three-scene-container"></div>
+            <p ref={hintRef} className="scroll-hint">
+                <span className="hint-desktop">Scroll to walk through</span>
+                <span className="hint-touch">Swipe up to walk through</span>
+            </p>
 
         </div>
     

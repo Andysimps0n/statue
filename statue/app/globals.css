@@ -1,6 +1,8 @@
 body {
   margin: 0;
   overflow: hidden;
+  /* Stop pull-to-refresh and bouncing, so swipes only move the camera. */
+  overscroll-behavior: none;
 }
 
 .border {
@@ -10,6 +12,8 @@ body {
 .three-scene-container {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
+  touch-action: none;
 
   overflow: hidden;
 }
@@ -30,4 +34,37 @@ body {
   color: white;
 
   transform: rotateZ(-90deg);
+}
+/* "Scroll / swipe to walk through" hint, hidden after the first move. */
+.scroll-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font: 14px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+
+.scroll-hint.is-hidden {
+  opacity: 0;
+}
+
+.hint-touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hint-desktop {
+    display: none;
+  }
+  .hint-touch {
+    display: inline;
+  }
 }
